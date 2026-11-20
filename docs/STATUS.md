@@ -61,8 +61,8 @@ Each step waits for the owner. Steps 1 to 3 write nothing on the head unit.
 | 1 | **Done 2026-11-20.** `valve` (4,250 files, 506 MiB) copied from the Steam folder to the stick as `Half-Life\valve`, and every file compared with the source by SHA-256: identical. The stick was empty and was not formatted. The service's own finder, pointed at it on the PC, finds the game there | Claude | Nothing | Delete the folder from the stick |
 | 2 | **Done 2026-11-20.** Stick and pad into the car; one more run of `tools/probe/20-usb-snapshot.sh` and two `ls` of the stick. The stick is mounted read-only and readable by everyone; the pad is seen (RECON.md, section 10, "Second read") | Owner plugged, Claude read | Nothing | - |
 | 3 | `df` once, for the free space under `/var/opt` | Claude, with the owner's OK (it is not on the ten-command list) | Nothing | - |
-| 4 | Push the commits made since the last push | Claude, with the owner's OK | Nothing | - |
-| 5 | Let the Store read the repository: make it public, or give the Store a token | Owner's choice | Nothing | Make it private again |
+| 4 | **Done 2026-11-20.** The commits made up to the second read are pushed | Claude, with the owner's OK | Nothing | - |
+| 5 | **Done 2026-11-20.** The repository is public, at the owner's word. `mgu-repo.json` is readable without signing in, and the repository's tarball is 8 MiB (the Store's limit is 64) | Owner's choice | Nothing | Make it private again |
 | 6 | In the Store: add the source `clucraft/halflife-idrive`, install the tool `clucraft-halflife` and the app "Half-Life" | Owner, in the car | The Store writes: the tool's files under `/var/opt/clucraft-halflife/versions/0.1.0` with a `current` link (12 MB); two units and their drop-ins in `/etc/systemd/system` (`clucraft-halflife.socket`, `.service`), the socket enabled; the names `clucraft-hl` and `clucraft-hl-pad` on its crash-handler list and the unit names on its recovery list; the app in its own folder under `/var/opt/public/oap` with a user of its own. Nothing of BMW's is changed. By the Store's documentation a new tool's units start only after the next head-unit start | Uninstall the app, then the tool, in the Store. The Store removes all of the above; the tool's `cleanup.js` removes the frame file |
 | 7 | Restart the head unit once. At that start the Store runs the tool's check: the service starts as `nobody`, loads the engine's libraries once and answers. This is the first time anything of this project runs on the car. If the libraries do not load, the Store takes the tool off again | Owner | The service makes its folder `/var/opt/clucraft-halflife/state` | As step 6 |
 | 8 | **Picture.** Setting "Sound" off, no pad plugged in. Open the app: the launcher's checks say what was found. Start a new game, look, hold the controller a second to leave, stop | Owner in the car, Claude reads the app's log | While a game runs: the frame file in `/dev/shm` (memory). Saves and config: on the stick if it is mounted writable, else under that state folder (0.1 MB). The app's log in its data folder, 2 MB at most | Stop the game; uninstalling the tool deletes the state folder |
@@ -97,7 +97,8 @@ If something goes wrong: the game is a child of the service and the service is o
 ## Notes from the owner
 
 - SSH details for the probe: the ones in the owner's local notes. They stay out of this repository, and so does the probe's raw output.
-- The repository is on GitHub as `clucraft/halflife-idrive`, private. Ask before each push.
+- The repository is on GitHub as `clucraft/halflife-idrive`, public since 2026-11-20. Ask before each push.
+- Saves (2026-11-20): "just save them to the USB stick, if possible". As the car mounts the stick it is not possible: the mount is read-only. See the open questions.
 
 ## Open questions
 
@@ -106,9 +107,9 @@ Waiting on the owner:
 1. ~~The stick's drive letter on the PC, for the copy.~~ Done.
 2. ~~Stick and pad plugged into the car, for the second read.~~ Done.
 3. OK to run `df` on the unit (it is not on the ten-command list).
-4. OK to push the commits made since the last push.
-5. Public repository, or a token for the Store?
-6. The stick is mounted read-only, so saves go to `/var/opt/clucraft-halflife/state/base` on the head unit (0.1 MB in the PC runs; deleted when the tool is uninstalled). Is that acceptable (decision 3)? The other way is no saves at all.
+4. ~~OK to push the commits made since the last push.~~ Done.
+5. ~~Public repository, or a token for the Store?~~ Public.
+6. **Saves.** The owner wants them on the stick if possible. The car mounts the stick read-only, so as it stands they cannot go there, and the service as built puts them in `/var/opt/clucraft-halflife/state/base` on the head unit (0.1 MB in the PC runs; written when a game is saved; deleted when the tool is uninstalled). The only way onto the stick is for a root step of the service to remount the stick writable while a game runs. That changes a mount that belongs to the head unit's media player, and an exFAT stick that is written to when the car cuts the power can be damaged. Not built; the owner decides between the head unit, the remount, and no saves.
 
 Answered by the probe: the controller gate is installed; the unit has `scp`, though tar over ssh stays the plan.
 
