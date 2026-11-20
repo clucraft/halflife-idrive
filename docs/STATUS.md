@@ -72,6 +72,7 @@ Seen on the owner's photo of the launcher, not read from the car (it was not on 
 
 - **What that row means.** The service runs the engine's self-test once when it starts. This time the test run ended without one self-test line: no "passed", no library named as failed, and not the 15-second timeout. Any of those would have been shown in place of the bare text.
 - **The cause is not known.** The same files passed the test at the Store's check after the install and at the first game. Nothing the engine does before the test depends on what a game left behind (`host.c` up to `Platform_Init`), so something outside the engine ended or cut short that one run.
+- **A restart of the head unit cleared it** (the owner's report: "I was able to get it working again"). That fits one failed run that the service then held on to: the service itself answered the whole time, so it had not crashed. Not read from the car.
 - **Two faults of the service, whatever the cause.** A failed test is final until the service ends, and it is never tried again. And the service keeps only self-test lines, so the exit code, the signal and anything else the engine said are lost: the app's log will not hold the reason either.
 
 ## Works on the PC
