@@ -5,9 +5,9 @@ Last updated 2026-11-20.
 - Phase 0 (recon): the car was probed on 2026-11-20, read-only ([RECON.md](RECON.md), section 10). A second read with the stick and the pad plugged in followed the same day. One read is left: the free space (`df`, waiting for the owner's OK).
 - Phase 1 (PC build): finished.
 - Phase 2 (backend, service, app, Store package, gamepad): finished on the PC. Details in [BUILD.md](BUILD.md).
-- Phase 3 (first run on the car): under way. The owner installed the tool and the app through the Store on 2026-11-20 and restarted the head unit; the Store's check of the tool passed. The owner then opened the app and reports a game running with picture, sound and controller. The log of that run has not been read, so its frame rate, CPU load and temperature are not known. The steps are under "Phase 3, step by step".
+- Phase 3 (first run on the car): done but for the ten-minute measure. Installed through the Store on 2026-11-20, the Store's check passed, and the owner played two minutes of the first chapter: picture, sound and the USB pad work, at 30 frames a second. The figures are under "The first run on the car".
 
-On the car so far: the install and the Store's check were read back from the unit. That a game runs there with sound and controller is the owner's report, not yet backed by the log.
+On the car so far: one game of two minutes, read back from the app's log. Not yet: ten minutes, a fight, the full picture size.
 
 ## Read from the car on 2026-11-20
 
@@ -31,18 +31,40 @@ The owner added the source in the Store, installed the tool and the app, and res
 - **The Store's check passed** at the first start after the install (`last-verify.json`: `clucraft-halflife` 0.1.0, ok). It passes only when the service answers on its socket and the engine's self-test passes. So the engine and its libraries load on this car with every symbol resolved.
 - **The socket** belongs to root and the app's own group, mode 0660. **The state folder** belongs to `nobody`.
 - **At rest nothing of the project runs.** Four and a half minutes after the head unit's start, no process of the service, the engine or the app was in `/proc`. The service ends itself after a minute without a request.
-- **The app has not been opened yet.** The car's app manager started it twice by itself, after the install and after the restart, each time without screens, and ended it within 20 seconds. The NES app's log shows the same after each of its installs, and that app then starts with its screens when it is opened from the menu. The state folder was made in the second of these starts, so the app reached the service then.
+- **The app had not been opened when this was read.** The car's app manager had started it twice by itself, after the install and after the restart, each time without screens, and ended it within 20 seconds. The NES app's log shows the same after each of its installs, and that app then starts with its screens when it is opened from the menu. The state folder was made in the second of these starts, so the app reached the service then.
 - **Seen in that start, meaning unknown:** the renderer offered the app no controller. Whether it does when the app is opened from the menu is for step 8. Without it the knob does not reach the game; the HMI's own Back leaves the app, and that ends the game.
 - **Not read:** the service's own log. It is in the journal, and `journalctl` is not on the owner's list. The app copies it into its own log once it is open.
 - The SDK's errors about a user token in the app's log are in the NES app's log as well.
 
-## The owner's first run (2026-11-20)
+## The first run on the car (2026-11-20)
 
-Right after the install was read back, the owner opened the app and loaded the game, in one go and not in the three steps planned: "it all works! Sound, controller", and again "sound and controller both working".
+Right after the install was read back, the owner opened the app and loaded the game, in one go and not in the three steps planned: "it all works! Sound, controller". The app's log of that run was read from the unit afterwards with `cat`; the tool's state folder with `ls`.
 
-- **Not read:** the app's log of that run. The head unit did not answer on Wi-Fi when Claude tried, twice, minutes after the report. The app's log does outlast a restart of the head unit (seen earlier the same day), so the run should still be in it.
-- **Not said:** the frame rate and whether it held, how long the game ran and how far it got, which controller is meant (the USB pad, the iDrive controller, or both), the picture size, how the game was left, whether "Continue" finds the save.
-- **Not known:** CPU load and temperature during the run, and what the service logged about its user, the stick and the saves folder.
+| | |
+|---|---|
+| Game | New game, 1 min 59 s, the tram ride (maps `c0a0`, `c0a0a`, `c0a0b`). It ended from the game's own menu |
+| Picture | 1280x480, the software renderer, shown through the Store's renderer |
+| Frame rate | 30 in every one of the seven samples, 15 seconds apart. 30 is the cap |
+| CPU, the engine alone | 40 to 54 % of one core |
+| Memory, the engine | 98 to 107 MB |
+| Temperature | 50 to 53 C |
+| Load average | 3.3 to 4.0, on four cores |
+| Sound | On, 0 underruns. The car's route came up 5 seconds after the first start |
+| Pad | The service read the Xbox pad (`045e:02ea`) from the start of the game |
+| Service | Ran as `nobody` with the groups `mgu_usb` and `mgu_alsa`. Engine self-test passed (Xash3D FWGS 0.21, build 4248) |
+| Game data | Read from the stick (`/media/<volume serial>/Half-Life`, read-only). In the game 15 seconds after "New game" at the latest |
+| Saves | On the head unit, `/var/opt/clucraft-halflife/state/base` |
+
+What the log also shows:
+
+- **An HMI popup covered the app three times** during the game. Each time the app took its picture down and the service held the game, as built. The log does not say what the popups were.
+- **Twice the app was then opened again from the menu, and the renderer did not have it in front** for a while ("drawing in the HMI"). On this car the HMI's own picture path does not work, so the game's picture was probably missing then. Not confirmed by the owner.
+- **The game was ended from its own menu, and that writes no save.** "Continue" needs the save the service makes when the app's Stop is used. The two level-change saves of the tram ride are there, but the launcher does not offer them.
+- **The state folder holds 4.6 MB, not the 0.1 MB stated before.** 4.3 MB of it is the engine's font cache, written at the first start. The PC listing that gave 0.1 MB left the font cache out. Saves and settings are 0.1 MB.
+- **The renderer offers this app the iDrive controller** when it is opened from the menu. Whether the knob was used in the game is not in the log.
+- **At the head unit's next start** (two hours later) the app's log had no new line, so the app had not started by itself, and the frame file was gone from memory.
+
+Not said by the owner: whether the picture looked right and smooth, which way the sticks point, how the game's menu was steered, and what the popups were.
 
 ## Works on the PC
 
@@ -59,20 +81,16 @@ Right after the install was read back, the owner opened the app and loaded the g
 
 ## Untested on the car
 
-By the owner's report of 2026-11-20 a game runs on the car with picture, sound and controller. Nothing below has been measured or read from the unit yet, and the list stays as it was until the log of a run is read:
-
-- **A game.** The engine's self-test passed on the car (above): its libraries load. That test starts no game, opens no sound device and writes no picture.
-- **This engine's own frame writer.** plex-idrive's player writes the frame file on this car; ours writes the same format with its own code, read so far only by a PC-side reader.
-- **This engine's own sound code.** The route works for plex-idrive's player; our backend opens the same device with its own code. The PC test device has a clock and takes 48 kHz, and that is all it has in common with SmartXbar.
-- **Speed on the Atom.** A frame costs 2.5 ms on the build PC; the Atom is several times slower per core, and the HMI already takes a core and a half.
-- **The pad through this service.** nes-idrive runs the USB program as the app's user with the group of the pad's node; here it runs as `nobody` with the group `mgu_usb` from the service's unit. The nodes are `crw-rw---- root:mgu_usb` on this car, so that should open them. If it does not, the pad is not read and the launcher says so.
-- Which way the sticks point, with a real pad. The directions were checked on the PC against the real engine, from nes-idrive's statement that right and up are the greater numbers.
-- The service's unit as a whole: `User=nobody`, `SupplementaryGroups=mgu_alsa mgu_usb`, `PermissionsStartOnly`, the limits. The service's first log line names the user and groups it really got.
-- The iDrive controller in the game view (the gate it needs is installed), the long press to leave the game, and touch.
-- The parked gate with real signals, with the ignition in each state.
-- Temperature under load. The service logs it with the frame rate every 15 seconds while a game runs; nobody has documented what the unit does when it gets hot.
-- The engine reading the game from the stick. The unit mounts it readable for the service's user; nothing of this project has read from it there, and how long a map takes to load from it is unknown.
+- **More than two minutes, and more than the tram ride.** Nothing is known about a fight, a large room, or ten minutes of heat.
+- **The full picture size** (1920x720) and the smallest one. Only 1280x480 has run.
+- **The service's limits.** The engine used half a core, so `CPUQuota` and `MemoryLimit` were never reached.
+- **The iDrive controller in the game**, the long press to leave the game, and touch.
+- **The parked gate when the car moves.** Both signals were subscribed and the game started, so the gate read "parked". Driving off has not been tried.
+- **The app's Stop and "Continue".** The one game so far was ended from its own menu.
+- **Unplugging the pad or the stick during a game.**
+- **What the HMI popups do to the picture** when the app comes back (above).
 - Input delay of the pad. Not measured anywhere.
+- A crash or a hang of the engine on the car. The PC tests cover them; the car has seen neither.
 
 ## Phase 3, step by step
 
@@ -87,10 +105,10 @@ Each step waits for the owner. Steps 1 to 3 write nothing on the head unit.
 | 5 | **Done 2026-11-20.** The repository is public, at the owner's word. `mgu-repo.json` is readable without signing in, and the repository's tarball is 8 MiB (the Store's limit is 64) | Owner's choice | Nothing | Make it private again |
 | 6 | **Done 2026-11-20** by the owner, and read back: all of it is there as listed. In the Store: add the source `clucraft/halflife-idrive`, install the tool `clucraft-halflife` and the app "Half-Life" | Owner, in the car | The Store writes: the tool's files under `/var/opt/clucraft-halflife/versions/0.1.0` with a `current` link (12 MB); two units and their drop-ins in `/etc/systemd/system` (`clucraft-halflife.socket`, `.service`), the socket enabled; the names `clucraft-hl` and `clucraft-hl-pad` added to the crash handler's list (`/etc/crashhandler-restartlist.conf`) and `clucraft-halflife` to the recovery manager's (`/etc/recmgr-restartlist.conf`); the app in its own folder under `/var/opt/public/oap` with a user of its own. For the files in `/etc` the Store makes the root file system writable for a moment and read-only again, as it did for the owner's other tools. No program of BMW's is changed; two of its lists get lines, which an uninstall takes out again. By the Store's documentation a new tool's units start only after the next head-unit start | Uninstall the app, then the tool, in the Store. The Store removes all of the above; the tool's `cleanup.js` removes the frame file |
 | 7 | **Done 2026-11-20.** The check passed. Restart the head unit once. At that start the Store runs the tool's check: the service starts as `nobody`, loads the engine's libraries once and answers. This is the first time anything of this project runs on the car. If the libraries do not load, the Store takes the tool off again | Owner | The service makes its folder `/var/opt/clucraft-halflife/state` | As step 6 |
-| 8 | **Reported working by the owner 2026-11-20**, together with steps 9 and 10 in one run; the log is not read yet. **Picture.** Setting "Sound" off, no pad plugged in. Open the app: the launcher's checks say what was found. Start a new game, look, hold the controller a second to leave (if the knob does not reach the game: the HMI's Back), stop | Owner in the car, Claude reads the app's log | While a game runs: the frame file in `/dev/shm` (memory). Saves and config: on the stick if it is mounted writable, else under that state folder (0.1 MB). The app's log in its data folder, 2 MB at most | Stop the game; uninstalling the tool deletes the state folder |
-| 9 | **Reported working by the owner 2026-11-20**; log not read. **Sound.** Setting "Sound" on, start again | Owner, Claude reads the log | As step 8 | As step 8 |
-| 10 | **Reported working by the owner 2026-11-20** ("controller"; which one was not said); log not read. **Input.** Pad in, start again: menu with D-pad and A, walk, turn, shoot | Owner, Claude reads the log | As step 8 | As step 8 |
-| 11 | Ten minutes of the first chapter with "Show frames a second" on: frame rate, CPU, temperature from the log | Owner plays, Claude reads the log | As step 8 | As step 8 |
+| 8 | **Done 2026-11-20**, together with steps 9 and 10 in one run by the owner; read back from the log. **Picture.** Setting "Sound" off, no pad plugged in. Open the app: the launcher's checks say what was found. Start a new game, look, hold the controller a second to leave (if the knob does not reach the game: the HMI's Back), stop | Owner in the car, Claude reads the app's log | While a game runs: the frame file in `/dev/shm` (memory). Saves and config: on the stick if it is mounted writable, else under that state folder (4.6 MB on the car, 4.3 of it the engine's font cache). The app's log in its data folder, 2 MB at most | Stop the game; uninstalling the tool deletes the state folder |
+| 9 | **Done 2026-11-20**: heard by the owner, 0 underruns in the log. **Sound.** Setting "Sound" on, start again | Owner, Claude reads the log | As step 8 | As step 8 |
+| 10 | **Done 2026-11-20**: the owner says the controller works, and the log shows the service reading the Xbox pad. **Input.** Pad in, start again: menu with D-pad and A, walk, turn, shoot | Owner, Claude reads the log | As step 8 | As step 8 |
+| 11 | **Open.** Two minutes are logged (30 frames a second, half a core, 53 C at most). Ten minutes of the first chapter with "Show frames a second" on: frame rate, CPU, temperature from the log | Owner plays, Claude reads the log | As step 8 | As step 8 |
 
 Claude's own commands on the head unit stay on the ten-command list throughout: after step 6 it only reads (`ls`, `cat`) what the Store wrote and the app's log. It starts, stops and restarts nothing there.
 
@@ -98,7 +116,9 @@ If something goes wrong: the game is a child of the service and the service is o
 
 ## Not done yet
 
-- Phase 3: reading the log of a run, and the ten minutes of step 11. Then Phases 4 and 5.
+- Phase 3: the ten minutes of step 11.
+- Phase 4 (GPU rendering): open whether it is needed. The software renderer held 30 frames a second on half a core at 1280x480 in the tram ride.
+- Found on the car, for Phase 5: a save when the game is ended from its own menu; the font cache off the head unit's storage (memory, or none); the picture after an HMI popup.
 - The full README (Phase 5). A short one, the licence files and the notices for everything shipped are in place.
 - Other pads: Xbox 360, PlayStation, plain HID and wireless dongles are not read.
 - A gamepad layout of this project's own. The engine's Xbox layout is used as it is (`native/clucraft-halflife/README.md` lists it); Phase 5 can change it.
@@ -131,7 +151,7 @@ Waiting on the owner:
 3. OK to run `df` on the unit (it is not on the ten-command list).
 4. ~~OK to push the commits made since the last push.~~ Done.
 5. ~~Public repository, or a token for the Store?~~ Public.
-6. ~~**Saves.**~~ Decided 2026-11-20: on the head unit. The owner wanted them on the stick if possible; the car mounts the stick read-only, and the only way onto it would be a remount by a root step of the service, which changes a mount of the head unit's media player and can damage an exFAT stick when the car cuts the power. So saves stay in `/var/opt/clucraft-halflife/state/base` (0.1 MB in the PC runs; written when a game is saved; deleted when the tool is uninstalled), as built. No remount is built.
+6. ~~**Saves.**~~ Decided 2026-11-20: on the head unit. The owner wanted them on the stick if possible; the car mounts the stick read-only, and the only way onto it would be a remount by a root step of the service, which changes a mount of the head unit's media player and can damage an exFAT stick when the car cuts the power. So saves stay in `/var/opt/clucraft-halflife/state/base` (4.6 MB on the car, of which 4.3 MB is the engine's font cache written at the first start and 0.1 MB saves and settings; deleted when the tool is uninstalled), as built. No remount is built.
 
 Answered by the probe: the controller gate is installed; the unit has `scp`, though tar over ssh stays the plan.
 

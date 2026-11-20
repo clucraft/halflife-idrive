@@ -142,7 +142,7 @@ What the run with the real engine showed:
 | Hang (SIGSTOP) | Ended by the service, with SIGKILL as the last step |
 | Gamepad (a stand-in for the pad's USB packets, the real engine) | The engine applies its Xbox layout; the right stick turns, the left stick walks; Menu opens the game's menu and B closes it; D-pad and A start a new game from the game's own menu |
 | Gamepad's USB program | Runs in the container; byte for byte nes-idrive's file |
-| What the engine wrote | 0.1 MB: config, one save, an id file |
+| What the engine wrote | 0.1 MB: config, one save, an id file. Not counted in that: the engine's font cache (`valve/.fontcache`), which was 4.3 MB on the car |
 
 The head unit's Atom is several times slower per core than the PC. 2.5 ms a frame here says the software renderer has room at 30 frames a second, not that the car reaches it. That is Phase 3's to measure.
 

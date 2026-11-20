@@ -2,7 +2,7 @@
 
 Half-Life (1998) running natively on a BMW iDrive 7 (MGU) head unit, as an app for the MGU Store: the picture on the centre screen, the sound through the car's speakers, a USB gamepad for input, the game read from your own USB stick. Built on the [Xash3D FWGS](https://github.com/FWGS/xash3d-fwgs) engine and [hlsdk-portable](https://github.com/FWGS/hlsdk-portable).
 
-**Experimental. It has not run on a car yet.** Everything here is tested on a PC only. [docs/STATUS.md](docs/STATUS.md) says what works, what is untested and what is planned.
+**Experimental.** It has run on one car, a 2021 X3 with iDrive 7, for two minutes of the first chapter: picture, sound and an Xbox pad, at 30 frames a second. Everything else is tested on a PC only. [docs/STATUS.md](docs/STATUS.md) says what works, what is untested and what is planned.
 
 An unofficial project, not affiliated with or endorsed by Valve Corporation or BMW AG.
 
