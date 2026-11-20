@@ -66,6 +66,14 @@ What the log also shows:
 
 Not said by the owner: whether the picture looked right and smooth, which way the sticks point, how the game's menu was steered, and what the popups were.
 
+### A later try the same day: "Engine: does not load on this head unit"
+
+Seen on the owner's photo of the launcher, not read from the car (it was not on the Wi-Fi). Service 0.1.0, game data, saves, gamepad and "parked" were all green; the engine's row was red with no reason behind it.
+
+- **What that row means.** The service runs the engine's self-test once when it starts. This time the test run ended without one self-test line: no "passed", no library named as failed, and not the 15-second timeout. Any of those would have been shown in place of the bare text.
+- **The cause is not known.** The same files passed the test at the Store's check after the install and at the first game. Nothing the engine does before the test depends on what a game left behind (`host.c` up to `Platform_Init`), so something outside the engine ended or cut short that one run.
+- **Two faults of the service, whatever the cause.** A failed test is final until the service ends, and it is never tried again. And the service keeps only self-test lines, so the exit code, the signal and anything else the engine said are lost: the app's log will not hold the reason either.
+
 ## Works on the PC
 
 - The engine and the game libraries build in an Ubuntu 18.04 container, pass the check against the head unit's C library, and are staged in `native/clucraft-halflife/bin`.
@@ -117,6 +125,7 @@ If something goes wrong: the game is a child of the service and the service is o
 ## Not done yet
 
 - Phase 3: the ten minutes of step 11.
+- The self-test that failed once on the car without a reason: have the service try it again and keep the exit code and the engine's last lines (a new version of the tool), then read the app's log.
 - Phase 4 (GPU rendering): open whether it is needed. The software renderer held 30 frames a second on half a core at 1280x480 in the tram ride.
 - Found on the car, for Phase 5: a save when the game is ended from its own menu; the font cache off the head unit's storage (memory, or none); the picture after an HMI popup.
 - The full README (Phase 5). A short one, the licence files and the notices for everything shipped are in place.
