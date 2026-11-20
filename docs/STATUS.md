@@ -5,9 +5,9 @@ Last updated 2026-11-20.
 - Phase 0 (recon): the car was probed on 2026-11-20, read-only ([RECON.md](RECON.md), section 10). A second read with the stick and the pad plugged in followed the same day. One read is left: the free space (`df`, waiting for the owner's OK).
 - Phase 1 (PC build): finished.
 - Phase 2 (backend, service, app, Store package, gamepad): finished on the PC. Details in [BUILD.md](BUILD.md).
-- Phase 3 (first run on the car): under way. The owner installed the tool and the app through the Store on 2026-11-20 and restarted the head unit; the Store's check of the tool passed. No game has been started. The steps are under "Phase 3, step by step"; each waits for the owner.
+- Phase 3 (first run on the car): under way. The owner installed the tool and the app through the Store on 2026-11-20 and restarted the head unit; the Store's check of the tool passed. The owner then opened the app and reports a game running with picture, sound and controller. The log of that run has not been read, so its frame rate, CPU load and temperature are not known. The steps are under "Phase 3, step by step".
 
-On the car so far: the service has started, loaded the engine for its self-test and ended again. The app has not been opened, and no game has run there.
+On the car so far: the install and the Store's check were read back from the unit. That a game runs there with sound and controller is the owner's report, not yet backed by the log.
 
 ## Read from the car on 2026-11-20
 
@@ -36,6 +36,14 @@ The owner added the source in the Store, installed the tool and the app, and res
 - **Not read:** the service's own log. It is in the journal, and `journalctl` is not on the owner's list. The app copies it into its own log once it is open.
 - The SDK's errors about a user token in the app's log are in the NES app's log as well.
 
+## The owner's first run (2026-11-20)
+
+Right after the install was read back, the owner opened the app and loaded the game, in one go and not in the three steps planned: "it all works! Sound, controller", and again "sound and controller both working".
+
+- **Not read:** the app's log of that run. The head unit did not answer on Wi-Fi when Claude tried, twice, minutes after the report. The app's log does outlast a restart of the head unit (seen earlier the same day), so the run should still be in it.
+- **Not said:** the frame rate and whether it held, how long the game ran and how far it got, which controller is meant (the USB pad, the iDrive controller, or both), the picture size, how the game was left, whether "Continue" finds the save.
+- **Not known:** CPU load and temperature during the run, and what the service logged about its user, the stick and the saves folder.
+
 ## Works on the PC
 
 - The engine and the game libraries build in an Ubuntu 18.04 container, pass the check against the head unit's C library, and are staged in `native/clucraft-halflife/bin`.
@@ -51,7 +59,7 @@ The owner added the source in the Store, installed the tool and the app, and res
 
 ## Untested on the car
 
-Everything of this project beyond the install and the engine's self-test. In particular:
+By the owner's report of 2026-11-20 a game runs on the car with picture, sound and controller. Nothing below has been measured or read from the unit yet, and the list stays as it was until the log of a run is read:
 
 - **A game.** The engine's self-test passed on the car (above): its libraries load. That test starts no game, opens no sound device and writes no picture.
 - **This engine's own frame writer.** plex-idrive's player writes the frame file on this car; ours writes the same format with its own code, read so far only by a PC-side reader.
@@ -79,9 +87,9 @@ Each step waits for the owner. Steps 1 to 3 write nothing on the head unit.
 | 5 | **Done 2026-11-20.** The repository is public, at the owner's word. `mgu-repo.json` is readable without signing in, and the repository's tarball is 8 MiB (the Store's limit is 64) | Owner's choice | Nothing | Make it private again |
 | 6 | **Done 2026-11-20** by the owner, and read back: all of it is there as listed. In the Store: add the source `clucraft/halflife-idrive`, install the tool `clucraft-halflife` and the app "Half-Life" | Owner, in the car | The Store writes: the tool's files under `/var/opt/clucraft-halflife/versions/0.1.0` with a `current` link (12 MB); two units and their drop-ins in `/etc/systemd/system` (`clucraft-halflife.socket`, `.service`), the socket enabled; the names `clucraft-hl` and `clucraft-hl-pad` added to the crash handler's list (`/etc/crashhandler-restartlist.conf`) and `clucraft-halflife` to the recovery manager's (`/etc/recmgr-restartlist.conf`); the app in its own folder under `/var/opt/public/oap` with a user of its own. For the files in `/etc` the Store makes the root file system writable for a moment and read-only again, as it did for the owner's other tools. No program of BMW's is changed; two of its lists get lines, which an uninstall takes out again. By the Store's documentation a new tool's units start only after the next head-unit start | Uninstall the app, then the tool, in the Store. The Store removes all of the above; the tool's `cleanup.js` removes the frame file |
 | 7 | **Done 2026-11-20.** The check passed. Restart the head unit once. At that start the Store runs the tool's check: the service starts as `nobody`, loads the engine's libraries once and answers. This is the first time anything of this project runs on the car. If the libraries do not load, the Store takes the tool off again | Owner | The service makes its folder `/var/opt/clucraft-halflife/state` | As step 6 |
-| 8 | **Picture.** Setting "Sound" off, no pad plugged in. Open the app: the launcher's checks say what was found. Start a new game, look, hold the controller a second to leave (if the knob does not reach the game: the HMI's Back), stop | Owner in the car, Claude reads the app's log | While a game runs: the frame file in `/dev/shm` (memory). Saves and config: on the stick if it is mounted writable, else under that state folder (0.1 MB). The app's log in its data folder, 2 MB at most | Stop the game; uninstalling the tool deletes the state folder |
-| 9 | **Sound.** Setting "Sound" on, start again | Owner, Claude reads the log | As step 8 | As step 8 |
-| 10 | **Input.** Pad in, start again: menu with D-pad and A, walk, turn, shoot | Owner, Claude reads the log | As step 8 | As step 8 |
+| 8 | **Reported working by the owner 2026-11-20**, together with steps 9 and 10 in one run; the log is not read yet. **Picture.** Setting "Sound" off, no pad plugged in. Open the app: the launcher's checks say what was found. Start a new game, look, hold the controller a second to leave (if the knob does not reach the game: the HMI's Back), stop | Owner in the car, Claude reads the app's log | While a game runs: the frame file in `/dev/shm` (memory). Saves and config: on the stick if it is mounted writable, else under that state folder (0.1 MB). The app's log in its data folder, 2 MB at most | Stop the game; uninstalling the tool deletes the state folder |
+| 9 | **Reported working by the owner 2026-11-20**; log not read. **Sound.** Setting "Sound" on, start again | Owner, Claude reads the log | As step 8 | As step 8 |
+| 10 | **Reported working by the owner 2026-11-20** ("controller"; which one was not said); log not read. **Input.** Pad in, start again: menu with D-pad and A, walk, turn, shoot | Owner, Claude reads the log | As step 8 | As step 8 |
 | 11 | Ten minutes of the first chapter with "Show frames a second" on: frame rate, CPU, temperature from the log | Owner plays, Claude reads the log | As step 8 | As step 8 |
 
 Claude's own commands on the head unit stay on the ten-command list throughout: after step 6 it only reads (`ls`, `cat`) what the Store wrote and the app's log. It starts, stops and restarts nothing there.
@@ -90,7 +98,7 @@ If something goes wrong: the game is a child of the service and the service is o
 
 ## Not done yet
 
-- Phase 3 from step 8 on (the first game on the car), and Phases 4 and 5.
+- Phase 3: reading the log of a run, and the ten minutes of step 11. Then Phases 4 and 5.
 - The full README (Phase 5). A short one, the licence files and the notices for everything shipped are in place.
 - Other pads: Xbox 360, PlayStation, plain HID and wireless dongles are not read.
 - A gamepad layout of this project's own. The engine's Xbox layout is used as it is (`native/clucraft-halflife/README.md` lists it); Phase 5 can change it.
