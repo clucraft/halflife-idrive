@@ -8,7 +8,7 @@
  * From the engine: fd 3, one "MGU {json}" line a second (state, map, frame rate); stdout and stderr, its log
  *
  *   const eng = createEngine({ bin, videoPath, log, now });
- *   eng.selftest()            -> Promise { ok, lines }: do the engine's libraries load on this head unit?
+ *   eng.selftest()            -> Promise { ok, final, lines, said }: do the engine's libraries load on this head unit?
  *   eng.start({ root, base, width, height, mode, sound, alsa, alsaRate, fps, dev })
  *   eng.hold(on)              stop the game where it stands, or let it go on
  *   eng.pad(on)               a gamepad is being read (gamepad.js)
@@ -67,20 +67,44 @@ function createEngine(o) {
     // (o.exe, o.args, o.files: the tests' stand-in engine is a script)
     const missing = () => (o.files || FILES).filter((f) => !fs.existsSync(path.join(binDir, f)));
 
-    /** the libraries, loaded with every symbol resolved (the engine's -mguselftest) */
+    /**
+     * The libraries, loaded with every symbol resolved (the engine's -mguselftest).
+     *   ok     the engine said "passed" and left with code 0
+     *   final  the engine gave its own verdict (passed, a library FAILED, a refusal), or a file is missing.
+     *          A run that ended without one (killed, cut short, no answer) says nothing of the libraries.
+     *   lines  the engine's self-test lines; after a run without a verdict, how it ended is the last of them
+     *   said   after a failure, the last other things the engine said
+     * On the owner's car a run once ended with no line at all and nothing was kept of it (2026-11-20): hence
+     * the reason, and "close" rather than "exit", which can come before the last of the output is read.
+     */
     function selftest() {
         return new Promise((resolve) => {
             const gone = missing();
-            if (gone.length) return resolve({ ok: false, lines: ['missing: ' + gone.join(', ')] });
-            let out = '', done = false, child;
-            const finish = (ok) => { if (done) return; done = true; clearTimeout(t); resolve({ ok, lines: out.split('\n').map(plain).filter((l) => /selftest|refus/i.test(l)) }); };
-            const t = setTimeout(() => { out += '\nMGU selftest: no answer in 15 s'; try { child.kill('SIGKILL'); } catch (e) { /* gone */ } finish(false); }, 15000);
+            if (gone.length) return resolve({ ok: false, final: true, lines: ['missing: ' + gone.join(', ')], said: [] });
+            const t0 = Date.now();
+            let out = '', done = false, child = null, exit = null, why = null, grace = null;
+            const finish = () => {
+                if (done) return;
+                done = true; clearTimeout(t); clearTimeout(grace);
+                const all = out.split('\n').map(plain).filter((l) => l.trim());
+                const lines = all.filter((l) => /selftest|refus/i.test(l));
+                const passed = /selftest: passed/.test(out), failed = /selftest: FAILED|refus/i.test(out);
+                const ok = !why && !!exit && exit.code === 0 && passed;
+                if (!ok && !failed) {
+                    lines.push('MGU selftest: no result, ' + (why || (exit && exit.signal ? 'the engine was ended by ' + exit.signal : 'the engine ended with code ' + (exit ? exit.code : '?'))
+                        + ' after ' + ((Date.now() - t0) / 1000).toFixed(1) + ' s'));
+                }
+                resolve({ ok, final: ok || failed, lines, said: ok ? [] : all.filter((l) => !/selftest/i.test(l)).slice(-6) });
+            };
+            const t = setTimeout(() => { why = 'no answer in 15 s'; try { child.kill('SIGKILL'); } catch (e) { /* gone */ } finish(); }, 15000);
             try { child = cp.spawn(exe, (o.args || []).concat(['-mguselftest']), { cwd: binDir, env: Object.assign({ PATH: '/usr/bin:/bin' }, o.env || {}), stdio: ['ignore', 'pipe', 'pipe'] }); }
-            catch (e) { out = 'MGU selftest: ' + e.message; return finish(false); }
+            catch (e) { why = 'the engine could not be started (' + e.message + ')'; return finish(); }
             child.stdout.on('data', (d) => { out += d; });
             child.stderr.on('data', (d) => { out += d; });
-            child.on('error', (e) => { out += '\nMGU selftest: ' + e.message; finish(false); });
-            child.on('exit', (code) => finish(code === 0 && /selftest: passed/.test(out)));
+            child.on('error', (e) => { why = 'the engine could not be started (' + e.message + ')'; finish(); });
+            // "close" comes once both pipes have ended; a second for it after the exit, no more
+            child.on('exit', (code, signal) => { exit = { code, signal }; grace = setTimeout(finish, 1000); });
+            child.on('close', (code, signal) => { if (!exit) exit = { code, signal }; finish(); });
         });
     }
 

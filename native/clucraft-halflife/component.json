@@ -1,7 +1,7 @@
 {
   "id": "clucraft-halflife",
   "kind": "tool",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "license": "GPL-3.0-or-later",
   "title": "Half-Life service",
   "description": "For the app Half-Life: runs the game natively on the head unit with the Xash3D FWGS engine, while the app is open and the car is parked. The picture goes to mgu-render's frame file (the app shows it), the sound to SmartXbar's CarLife input. No game data is included: it reads your own copy of Half-Life (the valve folder) from a USB stick and copies none of it to the head unit. Saves go to the stick when it is writable, else to this tool's folder. A USB gamepad (an Xbox One or Series pad on a cable) is read while a game runs. Runs as nobody, never as root, with CPU and memory limits; no internet. Uninstalling removes everything it put on the head unit.",

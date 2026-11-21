@@ -40,8 +40,12 @@ const { createEngine } = require('./engine');
 const GD = require('./gamedata');
 const { createGamepad, PROGRAM } = require('./gamepad');
 
-const VERSION = '0.1.0';
+const VERSION = '0.1.1';
 const IDLE_MS = 60 * 1000;
+// an engine check that ended without a result is run again after these pauses, then whenever a game is asked for
+const RETRY_MS = [1000, 3000, 8000];
+const RETRY_EVERY_MS = 15 * 1000;
+const RECHECK_WAIT_MS = 6000;
 const BEAT_MS = 1500;
 const GONE_MS = 20 * 1000;
 const HELD_MS = 5 * 60 * 1000;
@@ -91,6 +95,7 @@ function createService(opts) {
         hwmon: env.HLD_HWMON || '/sys/class/hwmon',
         now: Date.now,
         idleMs: IDLE_MS, beatMs: BEAT_MS, goneMs: GONE_MS, heldMs: HELD_MS, hangMs: HANG_MS,
+        retryMs: RETRY_MS, retryEveryMs: RETRY_EVERY_MS, recheckWaitMs: RECHECK_WAIT_MS,
         engine: {},
         padPipe: null, padFind: null, padScanMs: 0, padEnv: null,   // (the tests' stand-in for a pad)
     }, opts || {});
@@ -105,9 +110,42 @@ function createService(opts) {
     }
 
     const eng = createEngine(Object.assign({ log, now }, o.engine));
-    let selftest = null;                       // { ok, lines } once known
     let gate = { parked: false, shown: false, at: 0 };
     let lastReq = now(), timer = null, stopping = false;
+
+    /* ---------- the engine's check ---------- */
+    // One run when the service starts. The engine's own verdict stands: "passed", or a library that does not load.
+    // A run that ended without one (killed, cut short, no answer) says nothing of the libraries, so it is run
+    // again: after growing pauses, then every quarter of a minute, and at once whenever a game is asked for.
+    // Until a run gives a verdict the status says "not known yet", not "does not load". Every failed run is
+    // logged with how it ended and what the engine said. (On the owner's car one such run kept a service that
+    // was otherwise fine from starting any game until the head unit restarted, and left no reason behind.)
+    let selftest = null;                       // the last run's { ok, final, lines, said }, once there is one
+    let checkRun = null, checkTimer = null, checks = 0;
+    const lastLine = (r) => (r && r.lines[r.lines.length - 1]) || null;
+    function check() {
+        if (checkRun) return checkRun;
+        clearTimeout(checkTimer); checkTimer = null;
+        const n = ++checks;
+        checkRun = eng.selftest().then((r) => {
+            const how = (x) => String(lastLine(x)).replace(/ after [0-9.]+ s$/, '');
+            // (the same end again and again is logged for the first runs, then only when it changes)
+            const quiet = !r.ok && n > o.retryMs.length + 1 && selftest && how(selftest) === how(r);
+            checkRun = null; selftest = r;
+            if (!quiet) { r.lines.forEach((l) => log(l)); r.said.forEach((l) => log('engine said: ' + l)); }
+            if (r.ok) { if (n > 1) log('engine check: passed at run ' + n); return r; }
+            if (r.final) { log('the engine does not load on this head unit: no game can start'); return r; }
+            if (stopping) return r;
+            const soon = n <= o.retryMs.length, wait = soon ? o.retryMs[n - 1] : o.retryEveryMs;
+            if (!quiet) log('engine check: run ' + n + ' gave no result, ' + (soon ? 'again in ' + wait / 1000 + ' s' : 'run again every ' + wait / 1000 + ' s and when a game is asked for'));
+            checkTimer = setTimeout(check, wait);
+            return r;
+        });
+        return checkRun;
+    }
+    const notLoading = () => (selftest.final
+        ? 'The engine does not load on this head unit: ' + (selftest.lines.filter((l) => /FAILED|missing|refus/i.test(l))[0] || 'see the log')
+        : 'The engine\'s check gave no result: ' + (lastLine(selftest) || 'see the log').replace(/^MGU selftest: no result, /, ''));
     let holdSent = null, heldSince = 0, want = null, refused = null;
     let sys = null, cpuLast = null, sysAt = 0, perfAt = 0;
 
@@ -172,13 +210,21 @@ function createService(opts) {
     }
 
     /* ---------- control ---------- */
-    function start(m) {
+    async function start(m) {
         refused = null;
+        // No game before a check has passed. One that has not given a verdict yet is run now (or waited for,
+        // when it runs already), for a few seconds at most: the app waits 8 s for this answer.
+        if (eng.state().state === 'stopped' && (!selftest || (!selftest.ok && !selftest.final))) {
+            let wait = null;
+            await Promise.race([check(), new Promise((r) => { wait = setTimeout(r, o.recheckWaitMs); })]);
+            clearTimeout(wait);
+        }
         const st = eng.state();
         const size = SIZES[String(m.size)] || SIZES['1280x480'];
         const d = data();
         if (st.state !== 'stopped') refused = 'A game is running already.';
-        else if (selftest && !selftest.ok) refused = 'The engine does not load on this head unit: ' + (selftest.lines.filter((l) => /FAILED|missing/.test(l))[0] || 'see the log');
+        else if (!selftest || (checkRun && !selftest.ok)) refused = 'The engine is still being checked: try again in a moment.';
+        else if (!selftest.ok) refused = notLoading();
         else if (!d.found) refused = d.why;
         else if (!base) refused = 'No place for saves.';
         else if (!(fresh() && gate.parked === true)) refused = 'The car is not parked.';
@@ -200,7 +246,9 @@ function createService(opts) {
         if (st.state !== 'stopped' && now() - sysAt > 2000) sample();
         return {
             version: VERSION, now: now(), refused,
-            selftest: selftest ? { ok: selftest.ok, line: selftest.lines[selftest.lines.length - 1] || null } : null,
+            // (null: not known yet. A run without a verdict is not "does not load": the app says "being checked")
+            selftest: selftest && (selftest.ok || selftest.final) ? { ok: selftest.ok, line: lastLine(selftest) } : null,
+            check: { runs: checks, line: lastLine(selftest) },
             data: { found: d.found, root: d.root || null, why: d.why || null, sticks: d.sticks || [], ro: d.mount ? d.mount.ro : null, type: d.mount ? d.mount.type : null },
             saves: base ? { where: base.where, dir: base.dir, why: base.why, canContinue: eng.hasSave(base.dir) } : null,
             engine: { state: st.state, held: st.held, since: st.since || null, stat: st.stat, statAge: st.statAge, exits: st.exits, last: st.last, error: st.error, want },
@@ -220,7 +268,7 @@ function createService(opts) {
         const cmd = m && m.cmd;
         if (cmd === 'beat') beat(m);
         else if (cmd === 'input') return { n: mayRun() ? eng.input(m.ev) : 0 };
-        else if (cmd === 'start') start(m);
+        else if (cmd === 'start') await start(m);
         else if (cmd === 'stop') { refused = null; await eng.stop('the app asked'); }
         else if (cmd === 'log') return { service: lines.slice(-40), engine: eng.log(60), no: { service: lineNo, engine: eng.logNo() } };
         else if (cmd === 'exit') setTimeout(() => stop(0), 50);
@@ -281,11 +329,7 @@ function createService(opts) {
         log('clucraft-halflife ' + VERSION + ' (uid ' + (process.getuid ? process.getuid() : '?') + (process.getgroups ? ', groups ' + process.getgroups().join(' ') : '') + ', node ' + process.version + ')');
         try { mkdirp(o.stateDir); } catch (e) { log('state folder: ' + e.message); }
         data();
-        eng.selftest().then((r) => {
-            selftest = r;
-            r.lines.forEach((l) => log(l));
-            if (!r.ok) log('the engine does not load on this head unit: no game can start');
-        });
+        check();
         gp.check().then((r) => log('gamepad: its program ' + (r.ok ? 'runs' : 'does not run here (' + r.line + ')')));
         timer = setInterval(() => { try { tick(); } catch (e) { log('watch: ' + e.message); } }, 250);
     }
@@ -294,6 +338,7 @@ function createService(opts) {
         if (stopping) return Promise.resolve();
         stopping = true;
         clearInterval(timer);
+        clearTimeout(checkTimer); checkTimer = null;
         gp.want(false);
         const done = () => { eng.killSync(); if (o.exit !== false) process.exit(code || 0); };
         // (the engine's own ending takes 14 s at the very most: engine.js)

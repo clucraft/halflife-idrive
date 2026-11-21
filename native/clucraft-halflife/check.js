@@ -19,7 +19,8 @@ function attempt() {
         c.destroy();
         let s;
         try { s = JSON.parse(buf.slice(0, buf.indexOf('\n'))); } catch (e) { return retry('bad answer'); }
-        if (!s.selftest) return retry('the engine\'s self-test has not finished');
+        // (no verdict yet: the first run is not through, or runs ended without a result and the service tries again)
+        if (!s.selftest) return retry('the engine\'s self-test has given no result' + (s.check && s.check.line ? ' in ' + s.check.runs + ' runs: ' + s.check.line : ' yet'));
         if (!s.selftest.ok) { console.error('clucraft-halflife ' + s.version + ': the engine does not load here: ' + s.selftest.line); process.exit(1); }
         console.log('clucraft-halflife ' + s.version + ' answers; ' + s.selftest.line);
         process.exit(0);
@@ -27,7 +28,8 @@ function attempt() {
     c.on('error', (e) => { clearTimeout(t); retry(e.code || e.message); });
 }
 function retry(why) {
-    if (++tries >= 20) { console.error('clucraft-halflife: ' + why); process.exit(1); }
-    setTimeout(attempt, 1000);
+    // (half a minute: the service's first four runs of the self-test are through in a quarter of one)
+    if (++tries >= (Number(process.env.HLD_CHECK_TRIES) || 30)) { console.error('clucraft-halflife: ' + why); process.exit(1); }
+    setTimeout(attempt, Number(process.env.HLD_CHECK_MS) || 1000);
 }
 attempt();

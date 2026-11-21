@@ -74,6 +74,7 @@ Seen on the owner's photo of the launcher, not read from the car (it was not on 
 - **The cause is not known.** The same files passed the test at the Store's check after the install and at the first game. Nothing the engine does before the test depends on what a game left behind (`host.c` up to `Platform_Init`), so something outside the engine ended or cut short that one run.
 - **A restart of the head unit cleared it** (the owner's report: "I was able to get it working again"). That fits one failed run that the service then held on to: the service itself answered the whole time, so it had not crashed. Not read from the car.
 - **Two faults of the service, whatever the cause.** A failed test is final until the service ends, and it is never tried again. And the service keeps only self-test lines, so the exit code, the signal and anything else the engine said are lost: the app's log will not hold the reason either.
+- **Tool 0.1.1 mends both** (BUILD.md, "Tool 0.1.1"). A run without a verdict is "not known yet" and is run again, by itself and when a game is asked for; every failed run is logged with its exit code or signal and the engine's last lines. Tested on the PC only: 25 of 25 on Node 24 and Node 8, 41 of 41 with the real engine. **Not on the car**: 0.1.0 is installed there until the owner updates the tool in the Store.
 
 ## Works on the PC
 
@@ -126,7 +127,7 @@ If something goes wrong: the game is a child of the service and the service is o
 ## Not done yet
 
 - Phase 3: the ten minutes of step 11.
-- The self-test that failed once on the car without a reason: have the service try it again and keep the exit code and the engine's last lines (a new version of the tool), then read the app's log.
+- The self-test that failed once on the car without a reason: tool 0.1.1 tries it again and keeps the reason. Open: the update on the car (the owner's, in the Store), and what the app's log says the next time a run fails.
 - Phase 4 (GPU rendering): open whether it is needed. The software renderer held 30 frames a second on half a core at 1280x480 in the tram ride.
 - Found on the car, for Phase 5: a save when the game is ended from its own menu; the font cache off the head unit's storage (memory, or none); the picture after an HMI popup.
 - The full README (Phase 5). A short one, the licence files and the notices for everything shipped are in place.

@@ -60,7 +60,7 @@ Builds `bin/clucraft-hl-pad` from `port/usbpipe/main.go` and writes `bin/PAD.jso
 - No file needs the system's C++ runtime; it is linked in, because the unit's is older than the container's.
 - Shared libraries needed from the system are only `libc`, `libm`, `libdl`, `libpthread`, `librt` and `libasound.so.2`.
 
-That list comes from another owner's car (see RECON.md). The probe of this car has to confirm it. On the car, the service runs the engine's self-test at every start and the Store's check fails the install if it does not pass.
+That list comes from another owner's car (see RECON.md). The probe of this car has to confirm it. On the car, the service runs the engine's self-test at every start and the Store's check fails the install if it does not pass. (It passed on the owner's car on 2026-11-20: STATUS.md.)
 
 ### Changing the engine
 
@@ -104,6 +104,24 @@ cat /var/opt/public/oap/oap_<uid>/data/clucraft_halflife.log
 ```
 
 `<uid>` is the app's user; `/var/opt/mgu-deploy/state.json` names it. Lines marked `service:` are the service's (who it runs as, where the data and the saves are, the engine's check, starts, holds and ends, and every 15 seconds of a game its frame rate, CPU, memory, temperature, load and sound counters). Lines marked `engine:` are the engine's own console. The file is kept under 2 MB by the kit.
+
+A check of the engine that did not pass leaves its reason there, from tool 0.1.1 on: `MGU selftest: no result, the engine ended with code ...` or `... was ended by SIG...`, then `engine said:` with the last things the engine wrote, then `engine check: run N gave no result, again in ...`.
+
+## Tool 0.1.1: the engine's check (2026-11-20)
+
+On the owner's car the launcher once showed "Engine: does not load on this head unit" with nothing behind it, until the head unit was restarted (STATUS.md). The service had run the engine's self-test once, the run had ended without a line, and the service held that against the engine for as long as it lived. Changed in the service; the engine's binaries and the app are the same:
+
+- **Only the engine's own verdict counts as "does not load"**: a library it names as failed, a missing file, a refusal. A run that ends without a verdict (killed, cut short, no answer in 15 seconds, not started) is "not known yet": the app shows "being checked".
+- **Such a run is repeated**: after 1, 3 and 8 seconds, then every 15 seconds, and at once when a game is asked for. A game starts as soon as one run passes.
+- **Every failed run is logged** with its exit code or signal, how long it took and the engine's last lines. The same end again and again is logged for the first four runs, then only when it changes.
+- **The Store's check** (`check.js`) waits half a minute for a verdict and, without one, fails with the last run's reason.
+
+| Test | Result |
+|---|---|
+| `npm test` | 25 of 25 on Node 24 (Windows) and on Node 8.10 (container). New: a run ended by a code, by a signal and by a program that is not there; three failed runs, then a pass; a check that never gives a result |
+| `tools/run/service.sh` | 41 of 41 checks, with the real engine |
+
+Not run on the car. What ended that one run there is still not known; this version is what will say so the next time.
 
 ## Before the first run on the car (2026-11-20)
 

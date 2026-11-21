@@ -23,6 +23,18 @@ const arg = (k, d) => { const i = argv.indexOf(k); return i >= 0 && i + 1 < argv
 const has = (k) => argv.indexOf(k) >= 0;
 
 if (has('-mguselftest')) {
+    // FAKE_SELFTEST_DIE=<file>: a count of runs that end without a result, as a run that is killed or cut short
+    // does (code 139, or FAKE_SELFTEST_SIGNAL); each such run takes one off, and at none the check passes
+    const die = process.env.FAKE_SELFTEST_DIE;
+    let left = 0;
+    try { left = die ? Number(fs.readFileSync(die, 'utf8')) || 0 : 0; } catch (e) { left = 0; }
+    if (left > 0) {
+        fs.writeFileSync(die, String(left - 1));
+        console.error('a stand-in engine: something went wrong before the check');
+        if (process.env.FAKE_SELFTEST_SIGNAL) process.kill(process.pid, process.env.FAKE_SELFTEST_SIGNAL);
+        else process.exit(139);
+        return;
+    }
     const bad = !!process.env.FAKE_SELFTEST_FAIL;
     console.log('MGU selftest: ' + (bad ? 'FAILED libxash.so: version `GLIBC_2.28\' not found' : 'ok libref_soft.so'));
     console.log('MGU selftest: ' + (bad ? 'FAILED' : 'passed') + ', a stand-in engine, build 0');

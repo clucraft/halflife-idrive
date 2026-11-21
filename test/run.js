@@ -62,6 +62,13 @@ function service(o) {
     const stopped = () => ask({ cmd: 'status' }).then((x) => x.engine.state === 'stopped' && x);
     return { svc, ask, beat, state, stopped, tmp, stick, video: path.join(tmp, 'video'), close: () => svc.stop(0) };
 }
+/** the Store's check of the tool (check.js), run against a service that listens on a local port */
+const storeCheck = (port, env) => new Promise((resolve) => {
+    const c = require('child_process').spawn(process.execPath, [path.join(SVC, 'check.js'), String(port)], { stdio: ['ignore', 'pipe', 'pipe'], env: Object.assign({}, process.env, env || {}) });
+    let out = '';
+    c.stdout.on('data', (d) => { out += d; }); c.stderr.on('data', (d) => { out += d; });
+    c.on('close', (code) => resolve({ code, out }));
+});
 
 /* ---------------- the pieces ---------------- */
 
@@ -344,18 +351,17 @@ test('service: an engine that does not load on this head unit starts no game, an
     const server = net.createServer();
     s.svc.serve(server);
     await new Promise((r) => server.listen(0, '127.0.0.1', r));
-    const check = (port) => new Promise((resolve) => {
-        const c = require('child_process').spawn(process.execPath, [path.join(SVC, 'check.js'), String(port)], { stdio: ['ignore', 'pipe', 'pipe'] });
-        let out = '';
-        c.stdout.on('data', (d) => { out += d; }); c.stderr.on('data', (d) => { out += d; });
-        c.on('exit', (code) => resolve({ code, out }));
-    });
+    const check = storeCheck;
     try {
         const st = await until(() => s.ask({ cmd: 'status' }).then((x) => x.selftest && x), 6000, 'the self-test');
         assert.strictEqual(st.selftest.ok, false);
+        // the engine's own verdict is final: one run, no second try
+        await sleep(150);
+        assert.strictEqual((await s.ask({ cmd: 'status' })).check.runs, 1);
         await s.beat(true, true);
         const r = await s.ask({ cmd: 'start', mode: 'new' });
-        assert.ok(r.engine.state === 'stopped' && /does not load/.test(r.refused), r.refused);
+        assert.ok(r.engine.state === 'stopped' && /does not load on this head unit: MGU selftest: FAILED libxash/.test(r.refused), r.refused);
+        assert.strictEqual(r.check.runs, 1);
         const c = await check(server.address().port);
         assert.ok(c.code === 1 && /does not load here/.test(c.out), 'check.js passed an engine that does not load: ' + c.out);
     } finally { server.close(); await s.close(); }
@@ -368,6 +374,86 @@ test('service: an engine that does not load on this head unit starts no game, an
         const c = await check(server2.address().port);
         assert.ok(c.code === 0 && /answers/.test(c.out), c.out);
     } finally { server2.close(); await good.close(); }
+});
+
+test('engine check: how a run ended is kept (a code, a signal, a program that is not there), and only the engine\'s own verdict is final', async () => {
+    const { createEngine } = require(path.join(SVC, 'engine'));
+    const tmp = tmpdir('hl-chk-'), die = path.join(tmp, 'left');
+    const mk = (env, exe) => createEngine({
+        bin: tmp, exe: exe || process.execPath, args: exe ? [] : [path.join(ROOT, 'test', 'fake-engine.js')], files: [], videoPath: path.join(tmp, 'video'), env, log() {}, now: Date.now,
+    });
+    const last = (r) => r.lines[r.lines.length - 1];
+    fs.writeFileSync(die, '1');
+    let r = await mk({ FAKE_SELFTEST_DIE: die }).selftest();
+    assert.deepStrictEqual([r.ok, r.final], [false, false]);
+    assert.ok(/^MGU selftest: no result, the engine ended with code 139 after [0-9.]+ s$/.test(last(r)), r.lines.join(' | '));
+    assert.deepStrictEqual(r.said, ['a stand-in engine: something went wrong before the check']);
+    if (process.platform !== 'win32') {
+        fs.writeFileSync(die, '1');
+        r = await mk({ FAKE_SELFTEST_DIE: die, FAKE_SELFTEST_SIGNAL: 'SIGKILL' }).selftest();
+        assert.deepStrictEqual([r.ok, r.final], [false, false]);
+        assert.ok(/^MGU selftest: no result, the engine was ended by SIGKILL after [0-9.]+ s$/.test(last(r)), r.lines.join(' | '));
+    }
+    r = await mk({}, path.join(tmp, 'no-such-program')).selftest();
+    assert.deepStrictEqual([r.ok, r.final], [false, false]);
+    assert.ok(/^MGU selftest: no result, the engine could not be started \(/.test(last(r)), r.lines.join(' | '));
+    r = await mk({ FAKE_SELFTEST_FAIL: '1' }).selftest();
+    assert.deepStrictEqual([r.ok, r.final], [false, true]);
+    assert.ok(/^MGU selftest: FAILED, /.test(last(r)), r.lines.join(' | '));
+    r = await mk({}).selftest();
+    assert.deepStrictEqual([r.ok, r.final, r.said], [true, true, []]);
+    assert.strictEqual(fs.readFileSync(die, 'utf8'), '0');
+});
+
+test('service: a check that ends without a result is not "does not load": it is run again, logged with its reason, and a game starts once a run passes', async () => {
+    // three runs end as one that was killed does, the fourth passes
+    const die = path.join(tmpdir('hl-die-'), 'left');
+    fs.writeFileSync(die, '3');
+    const s = service({ service: { retryMs: [40, 40, 40], retryEveryMs: 40, engine: { env: { FAKE_SELFTEST_DIE: die } } } });
+    try {
+        let bad = null;
+        const st = await until(() => s.ask({ cmd: 'status' }).then((x) => { if (x.selftest && !x.selftest.ok) bad = x.selftest; return x.selftest && x; }), 8000, 'a run that passes');
+        assert.strictEqual(bad, null, 'a run without a result was told as an engine that does not load: ' + JSON.stringify(bad));
+        assert.deepStrictEqual([st.selftest.ok, st.check.runs], [true, 4], st.selftest.line);
+        const l = (await s.ask({ cmd: 'log' })).service.join('\n');
+        assert.ok(/MGU selftest: no result, the engine ended with code 139 after [0-9.]+ s/.test(l), l);
+        assert.ok(/engine said: a stand-in engine: something went wrong before the check/.test(l), l);
+        assert.ok(/engine check: run 1 gave no result, again in 0\.04 s/.test(l) && /engine check: passed at run 4/.test(l), l);
+        await s.beat(true, true);
+        const r = await s.ask({ cmd: 'start', mode: 'new' });
+        assert.ok(!r.refused && r.engine.state !== 'stopped', r.refused);
+    } finally { await s.close(); }
+});
+
+test('service: while the check gives no result a game is refused with the reason, asking for one runs it again, and the Store\'s check does not pass', async () => {
+    const die = path.join(tmpdir('hl-die-'), 'left');
+    fs.writeFileSync(die, '1000');
+    // (after the first four runs none comes by itself within this test)
+    const s = service({ service: { retryMs: [20, 20, 20], retryEveryMs: 600000, engine: { env: { FAKE_SELFTEST_DIE: die } } } });
+    const server = net.createServer();
+    s.svc.serve(server);
+    await new Promise((r) => server.listen(0, '127.0.0.1', r));
+    const logged = (re) => () => s.ask({ cmd: 'log' }).then((l) => re.test(l.service.join('\n')));
+    try {
+        await until(logged(/engine check: run 4 gave no result, run again every 600 s and when a game is asked for/), 8000, 'four runs');
+        const st = await s.ask({ cmd: 'status' });
+        assert.strictEqual(st.selftest, null, 'no verdict is "not known", for the app and for the Store');
+        assert.ok(st.check.runs === 4 && /no result, the engine ended with code 139/.test(st.check.line), JSON.stringify(st.check));
+        // a game is asked for: one more run at once, and the refusal says how it ended
+        await s.beat(true, true);
+        let r = await s.ask({ cmd: 'start', mode: 'new' });
+        assert.ok(r.engine.state === 'stopped' && /^The engine's check gave no result: the engine ended with code 139 after/.test(r.refused), r.refused);
+        assert.strictEqual(r.check.runs, 5);
+        const c = await storeCheck(server.address().port, { HLD_CHECK_TRIES: '3', HLD_CHECK_MS: '50' });
+        assert.ok(c.code === 1 && /given no result in 5 runs: MGU selftest: no result, the engine ended with code 139/.test(c.out), c.out);
+        // the engine comes right: the next game asked for runs the check again, and starts
+        fs.writeFileSync(die, '0');
+        await s.beat(true, true);
+        r = await s.ask({ cmd: 'start', mode: 'new' });
+        assert.ok(!r.refused && r.engine.state !== 'stopped', r.refused);
+        assert.deepStrictEqual([r.selftest.ok, r.check.runs], [true, 6]);
+        assert.ok(await logged(/engine check: passed at run 6/)());
+    } finally { server.close(); await s.close(); }
 });
 
 test('gamepad: buttons are the engine\'s pad keys; sticks and triggers its axes, "up" turned round, with a dead zone', () => {
@@ -629,7 +715,7 @@ test('app: every page draws, with the service missing, not open yet, without a s
         assert.strictEqual(st.S.page, 'status');
         st.frame(); await st.tap('page_log');
         await st.until(() => st.S.logs, 3000, 'the log');
-        assert.ok(st.S.logs.service.some((l) => /clucraft-halflife 0\.1\.0/.test(l)), st.S.logs.service.join('|'));
+        assert.ok(st.S.logs.service.some((l) => l.indexOf('clucraft-halflife ' + require(path.join(SVC, 'service')).VERSION + ' (') >= 0), st.S.logs.service.join('|'));
         st.S.go('home'); st.frame(); await st.tap('menu');
         await st.until(() => st.S.view === 'game' && st.S.stat(), 6000, 'the game');
         await st.settle(300);
@@ -889,7 +975,9 @@ test('repository: versions and manifests agree; the engine\'s files are the ones
     const ver = (f, re) => (re.exec(fs.readFileSync(path.join(ROOT, f), 'utf8')) || [])[1];
     assert.strictEqual(ver('apps/clucraft_halflife/main.js', /const VERSION = '([\d.]+)'/), app.version, 'main.js and app.json');
     assert.strictEqual(ver('native/clucraft-halflife/service.js', /const VERSION = '([\d.]+)'/), comp.version, 'service.js and component.json');
-    assert.strictEqual(app.requires['clucraft-halflife'], comp.version, 'the app asks for another service version');
+    // ("requires" is the least version the app works with: the Store installs or updates the tool to reach it)
+    const num = (v) => v.split('.').reduce((a, n) => a * 1000 + Number(n), 0);
+    assert.ok(/^\d+\.\d+\.\d+$/.test(app.requires['clucraft-halflife']) && num(app.requires['clucraft-halflife']) <= num(comp.version), 'the app asks for a service version that is not there');
     assert.strictEqual(pkg.version, app.version);
     assert.strictEqual(repo.apps.manifest, 'app.json');
     assert.deepStrictEqual(repo.components.map((c) => c.id + ':' + c.path), ['clucraft-halflife:native/clucraft-halflife']);
